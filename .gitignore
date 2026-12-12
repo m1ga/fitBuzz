@@ -1,0 +1,41 @@
+# Gradle and build output
+.gradle/
+build/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Local configuration (contains the path of the Android SDK)
+local.properties
+
+# Android Studio and IntelliJ
+.idea/
+*.iml
+
+# Built packages and signing keys
+*.apk
+*.aab
+*.ap_
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# Logs and crash dumps
+*.log
+hs_err_pid*
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+
+# Claude Code local configuration
+.claude/settings.local.json
+
+# Personal notes
+todo.md
+titanium_todo.md
