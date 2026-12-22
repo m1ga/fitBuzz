@@ -18,6 +18,7 @@ class AppNotifications : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName
+        if (pkg in WHATSAPP && buzzer.whatsAppCalls && onWhatsAppCall(sbn)) return
         if (pkg == packageName || pkg !in buzzer.apps) return
         val n = sbn.notification
         // Not a new event for the user: a running task (a call screen, a download, music) or the header of a group.
@@ -39,7 +40,57 @@ class AppNotifications : NotificationListenerService() {
         buzzer.onAppNotification(pkg, label(pkg), sbn.key)
     }
 
+    /** The key of the notification of the WhatsApp call that rings now. */
+    private var ringingKey: String? = null
+    /** The key of the last call notification that did not ring, so the log shows it one time. */
+    private var quietKey: String? = null
+
+    /** Rings the band for an incoming WhatsApp call. False: the notification is not about a running call. */
+    private fun onWhatsAppCall(sbn: StatusBarNotification): Boolean {
+        val n = sbn.notification
+        val callType = n.extras.getInt(Notification.EXTRA_CALL_TYPE, 0)
+        val actions = n.actions?.size ?: 0
+        val running = n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0
+        val kind = CallNotice.of(
+            isCall = n.category == Notification.CATEGORY_CALL,
+            callType = callType,
+            fullScreen = n.fullScreenIntent != null,
+            running = running,
+            timer = n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER),
+            actions = actions,
+        )
+        when (kind) {
+            CallNotice.NONE -> return false
+            CallNotice.NOT_RINGING -> {
+                if (quietKey != sbn.key) buzzer.note("WhatsApp call that does not ring (type $callType, $actions buttons)")
+                quietKey = sbn.key
+                endWhatsAppCall()
+            }
+            CallNotice.RINGING -> {
+                // WhatsApp updates the notification while the call rings.
+                if (ringingKey == sbn.key) return true
+                ringingKey = sbn.key
+                quietKey = null
+                buzzer.note("WhatsApp call (type $callType, $actions buttons)")
+                val caller = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
+                // WhatsApp gives no number, so the name is compared.
+                if (buzzer.onlyChosen && buzzer.contacts.none { it.name.trim().equals(caller, ignoreCase = true) }) {
+                    buzzer.note("WhatsApp call from a name that is not chosen: no buzz")
+                } else buzzer.onCallRinging()
+            }
+        }
+        return true
+    }
+
+    private fun endWhatsAppCall() {
+        if (ringingKey == null) return
+        ringingKey = null
+        buzzer.onCallEnded()
+    }
+
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (sbn.key == ringingKey) endWhatsAppCall()
+        if (sbn.key == quietKey) quietKey = null
         lastText -= sbn.key
         buzzer.onAppNotificationRemoved(sbn.key, label(sbn.packageName))
     }
@@ -49,6 +100,8 @@ class AppNotifications : NotificationListenerService() {
     /** Some phones disconnect a listener in the background. Ask Android to connect it again. */
     override fun onListenerDisconnected() {
         buzzer.note("Notification access was disconnected")
+        // The end of the call would not arrive any more.
+        endWhatsAppCall()
         runCatching { requestRebind(ComponentName(this, AppNotifications::class.java)) }
     }
 
@@ -57,11 +110,37 @@ class AppNotifications : NotificationListenerService() {
     }.getOrDefault(pkg)
 
     companion object {
+        /** WhatsApp and WhatsApp Business. */
+        private val WHATSAPP = setOf("com.whatsapp", "com.whatsapp.w4b")
+
         /** The user allowed notification access for FitBuzz in the settings of Android. */
         fun allowed(context: Context): Boolean {
             val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
             val me = ComponentName(context, AppNotifications::class.java)
             return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+        }
+    }
+}
+
+/** What a notification says about a call. */
+enum class CallNotice {
+    NONE, RINGING, NOT_RINGING;
+
+    companion object {
+        /**
+         * [callType] is the type of Android's call style (Android 12 and later): 1 incoming, 2 ongoing,
+         * 3 screening, 0 when the app does not use that style. Without it, a call rings if its notification
+         * opens a full screen, or if it has two buttons (decline and answer) and no [timer] of a call that runs.
+         */
+        fun of(isCall: Boolean, callType: Int, fullScreen: Boolean, running: Boolean, timer: Boolean, actions: Int): CallNotice = when {
+            callType == 1 || callType == 3 -> RINGING
+            callType == 2 -> NOT_RINGING
+            !isCall -> NONE
+            fullScreen -> RINGING
+            // For example a missed call. The rules for app notifications apply.
+            !running -> NONE
+            actions >= 2 && !timer -> RINGING
+            else -> NOT_RINGING
         }
     }
 }

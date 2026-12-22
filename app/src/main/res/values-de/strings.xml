@@ -15,6 +15,9 @@
     <string name="tab_log">Log</string>
     <string name="clear_log">Log leeren</string>
     <string name="buzz_on_calls">Bei eingehenden Anrufen vibrieren</string>
+    <string name="whatsapp_calls">Bei WhatsApp-Anrufen vibrieren</string>
+    <string name="whatsapp_hint">Sprach- und Videoanrufe</string>
+    <string name="whatsapp_need">Erlaube den Benachrichtigungszugriff, sonst sieht FitBuzz keine WhatsApp-Anrufe</string>
     <string name="until_answered">Vibrieren, bis der Anruf angenommen wird</string>
     <string name="until_answered_on">Das Band vibriert, solange das Telefon klingelt</string>
     <string name="until_answered_off">Das Band vibriert so oft, wie du einstellst</string>

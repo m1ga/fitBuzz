@@ -20,7 +20,9 @@ FitBuzz shares the band with the Google Health app. For each ring, FitBuzz does 
 
 The call state comes from the telephony service of Android (idle, ringing, in a call). In the default mode, every call makes the band vibrate and FitBuzz does not read the number.
 
-In the mode "Only calls from chosen contacts", FitBuzz reads the number of the incoming call and compares it with the numbers that you chose. Android gives the number only to apps with the Call logs permission. A call from a different number, or a call without a number, does not make the band vibrate. FitBuzz keeps the name and the number of each chosen contact on the phone. It does not read your other contacts. Calls in apps such as WhatsApp do not change this state, so they do not make the band vibrate.
+In the mode "Only calls from chosen contacts", FitBuzz reads the number of the incoming call and compares it with the numbers that you chose. Android gives the number only to apps with the Call logs permission. A call from a different number, or a call without a number, does not make the band vibrate. FitBuzz keeps the name and the number of each chosen contact on the phone. It does not read your other contacts.
+
+Calls in WhatsApp do not change the call state of Android. If "Buzz on WhatsApp calls" is on, FitBuzz finds an incoming voice or video call by the call notification of WhatsApp. The band stops when that notification goes away or shows an answered call. Calls in other apps do not make the band vibrate.
 
 For app notifications, FitBuzz uses a notification listener. This is an Android service that sees the notifications of all apps after you allow notification access. FitBuzz reads which app posted the notification. It does not store the text. A new notification from a chosen app gives the number of vibrations that you set as "Buzz count" (1 to 10, 2 by default). These notifications do not vibrate the band:
 
@@ -75,6 +77,16 @@ Before you start, pair the Fitbit Air in the Google Health app.
 1. Open FitBuzz and tap "Choose apps".
 2. Tick each app, for example WhatsApp, and tap "Done".
 3. Tap "Allow notification access" and set FitBuzz to on in the list that Android shows.
+
+## Set up WhatsApp calls
+
+1. Open FitBuzz and set "Buzz on WhatsApp calls" on the "Calls" tab to on.
+2. If the button "Allow notification access" shows, tap it and set FitBuzz to on in the list that Android shows.
+
+The configuration for calls also applies to WhatsApp calls, with these differences:
+
+- WhatsApp does not give the number of the caller. If "Only calls from chosen contacts" is on, FitBuzz compares the name in the notification with the names of the chosen contacts.
+- "Ignore for VIP contacts" does not apply. In the silent time, no WhatsApp call vibrates the band.
 
 ## Silent between
 
@@ -143,6 +155,7 @@ The test phone was a Pixel 11 Pro with Android 17 and a Google Fitbit Air (29 No
 - One "Test buzz" failed with `AIR_NO_REPLY` at the time when the Google Health app was opened.
 - A test notification from a chosen app vibrated the band two times. The first vibration came 0.8 seconds after the notification.
 - The mode "Only calls from chosen contacts" is not tested with a real call yet.
+- "Buzz on WhatsApp calls" is not tested with a real call yet.
 - The call listener started as a foreground service. A real incoming call is not tested yet.
 
 ## Third-party libraries

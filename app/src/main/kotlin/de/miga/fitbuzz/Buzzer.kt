@@ -209,6 +209,11 @@ class Buzzer(private val app: Context) {
         get() = prefs.getBoolean("onlyChosen", false)
         set(value) = prefs.edit().putBoolean("onlyChosen", value).apply()
 
+    /** True: an incoming WhatsApp call, voice or video, makes the band ring. This needs notification access. */
+    var whatsAppCalls: Boolean
+        get() = prefs.getBoolean("whatsAppCalls", false)
+        set(value) = prefs.edit().putBoolean("whatsAppCalls", value).apply()
+
     /** The people whose calls make the band ring when [onlyChosen] is on. */
     var contacts: List<Contact>
         get() = runCatching {

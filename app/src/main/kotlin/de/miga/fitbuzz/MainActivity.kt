@@ -209,6 +209,24 @@ private fun Home() {
                         )
                     }
 
+                    var whatsAppCalls by remember { mutableStateOf(buzzer.whatsAppCalls) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.whatsapp_calls), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (whatsAppCalls && !access) stringResource(R.string.whatsapp_need) else stringResource(R.string.whatsapp_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (whatsAppCalls && !access) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = whatsAppCalls, onCheckedChange = { whatsAppCalls = it; buzzer.whatsAppCalls = it })
+                    }
+                    if (whatsAppCalls && !access) {
+                        Button(onClick = {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                        }) { Text(stringResource(R.string.allow_access)) }
+                    }
+
                     var callUntilAnswered by remember { mutableStateOf(buzzer.callUntilAnswered) }
                     var callBuzzCount by remember { mutableIntStateOf(buzzer.callBuzzCount) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

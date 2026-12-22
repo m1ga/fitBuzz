@@ -16,6 +16,9 @@
     <string name="tab_log">Log</string>
     <string name="clear_log">Clear log</string>
     <string name="buzz_on_calls">Buzz on incoming calls</string>
+    <string name="whatsapp_calls">Buzz on WhatsApp calls</string>
+    <string name="whatsapp_hint">Voice and video calls</string>
+    <string name="whatsapp_need">Allow notification access, or FitBuzz cannot see WhatsApp calls</string>
     <string name="until_answered">Buzz until the call is answered</string>
     <string name="until_answered_on">The band buzzes while the phone rings</string>
     <string name="until_answered_off">The band buzzes a set number of times</string>
