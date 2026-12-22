@@ -44,6 +44,15 @@ class AppNotifications : NotificationListenerService() {
     private var ringingKey: String? = null
     /** The key of the last call notification that did not ring, so the log shows it one time. */
     private var quietKey: String? = null
+    /** The band rings for the call of [ringingKey]. False after the audio mode showed that the ringing stopped. */
+    private var bandRings = false
+    private val callAudio by lazy {
+        CallAudio(this) { reason ->
+            buzzer.note("WhatsApp call $reason (audio mode)")
+            // [ringingKey] stays, so a late update of the notification does not ring again.
+            stopBand()
+        }
+    }
 
     /** Rings the band for an incoming WhatsApp call. False: the notification is not about a running call. */
     private fun onWhatsAppCall(sbn: StatusBarNotification): Boolean {
@@ -76,7 +85,11 @@ class AppNotifications : NotificationListenerService() {
                 // WhatsApp gives no number, so the name is compared.
                 if (buzzer.onlyChosen && buzzer.contacts.none { it.name.trim().equals(caller, ignoreCase = true) }) {
                     buzzer.note("WhatsApp call from a name that is not chosen: no buzz")
-                } else buzzer.onCallRinging()
+                } else {
+                    bandRings = true
+                    callAudio.start()
+                    buzzer.onCallRinging()
+                }
             }
         }
         return true
@@ -85,6 +98,13 @@ class AppNotifications : NotificationListenerService() {
     private fun endWhatsAppCall() {
         if (ringingKey == null) return
         ringingKey = null
+        stopBand()
+    }
+
+    private fun stopBand() {
+        callAudio.stop()
+        if (!bandRings) return
+        bandRings = false
         buzzer.onCallEnded()
     }
 

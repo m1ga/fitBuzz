@@ -22,7 +22,7 @@ The call state comes from the telephony service of Android (idle, ringing, in a 
 
 In the mode "Only calls from chosen contacts", FitBuzz reads the number of the incoming call and compares it with the numbers that you chose. Android gives the number only to apps with the Call logs permission. A call from a different number, or a call without a number, does not make the band vibrate. FitBuzz keeps the name and the number of each chosen contact on the phone. It does not read your other contacts.
 
-Calls in WhatsApp do not change the call state of Android. If "Buzz on WhatsApp calls" is on, FitBuzz finds an incoming voice or video call by the call notification of WhatsApp. The band stops when that notification goes away or shows an answered call. Calls in other apps do not make the band vibrate.
+Calls in WhatsApp do not change the call state of Android. If "Buzz on WhatsApp calls" is on, FitBuzz finds an incoming voice or video call by the call notification of WhatsApp. The band stops when that notification goes away or shows an answered call. On Android 12 and later, FitBuzz also reads the audio mode of the phone (ringtone, call or normal), so the band stops when you answer. Calls in other apps do not make the band vibrate.
 
 For app notifications, FitBuzz uses a notification listener. This is an Android service that sees the notifications of all apps after you allow notification access. FitBuzz reads which app posted the notification. It does not store the text. A new notification from a chosen app gives the number of vibrations that you set as "Buzz count" (1 to 10, 2 by default). These notifications do not vibrate the band:
 
@@ -145,6 +145,7 @@ The band cannot change the length of one vibration. It has two strengths, and Fi
 - The first vibration comes approximately 3 to 4 seconds after the phone starts to ring. FitBuzz makes a new connection for each call. If Google Health syncs at that moment, the delay is longer.
 - After a ring, Google Health can show for a short time that it cannot sync alarms or band settings. A sync in Google Health corrects this.
 - If the band does not answer, FitBuzz tries again 1.5 seconds later, four times at most for each call.
+- Sometimes Android shows the band as connected, but the band sends nothing. FitBuzz then stops after 3 seconds and closes the link. The next try waits 2.5 to 10 seconds, until Android reports that the link is closed.
 - While the Google Health app is open on the screen, it uses the band all the time. A ring can then fail with `AIR_NO_REPLY`. "Test buzz" does not try again.
 
 ## Test results

@@ -26,4 +26,5 @@ dependencies {
     implementation("io.reactivex.rxjava2:rxandroid:2.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.jakewharton.timber:timber:4.7.1")
+    testImplementation("junit:junit:4.13.2")
 }

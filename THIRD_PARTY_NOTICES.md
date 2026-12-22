@@ -6,6 +6,7 @@ FitBuzz includes no code and no binary from the Google Health app or the Fitbit 
 
 - Source: https://github.com/ThoreKoritzius/fitbit-air, commit `f1e878ce60e419c049b83e45ef47df71329d0b44`
 - The native libraries, `AirSessionCallbacks.kt` and `AirBluetoothService.kt` come from the later commit `668dba911bdbc52e1f0743935fc9130416ef0ad4`.
+- Four files of the Golden Gate bindings come from the later commit `1bb9eca21c1920ffe5bcbfc683ee0cbdfb7360c3`: `SingleCoapResponseListener.kt`, `BlockwiseCoapResponseListener.kt`, `BaseOutgoingMessageBuilder.kt` and `ResourceHandlerInvoker.kt`.
 - Copyright (c) 2026 Thore Koritzius
 - License: MIT, see `licenses/fitbit-air-MIT.txt`
 
@@ -15,6 +16,9 @@ These files are adapted from the library:
 
 - `fitbitair/src/main/kotlin/de/miga/fitbuzz/band/AirClient.kt` is a port of the ring operation of `FitbitAirPlugin.kt` without Flutter. It also asks Android for the packet size (MTU) of the link. Its guard against a stopped Bluetooth service is a port from `FitbitAirClient.kt`.
 - `app/src/main/kotlin/de/miga/fitbuzz/PhoneCalls.kt` is adapted from `RelayPhoneCalls.kt` of the example app.
+- `app/src/main/kotlin/de/miga/fitbuzz/CallAudio.kt` is adapted from `RelayCallAudio.kt` of the example app.
+- `fitbitair/src/main/kotlin/de/miga/fitbuzz/band/LinkRelease.kt` and the link recovery in `AirClient.kt` are adapted from `AirLinkRelease.kt`, `AirLinkReset.kt` and `FitbitAirClient.kt`.
+- `fitbitair/src/test/kotlin/com/fitbit/goldengate/bindings/coap/CoapResponseListenerErrorTest.kt` is a copy that uses JUnit 4.
 
 ## Golden Gate
 

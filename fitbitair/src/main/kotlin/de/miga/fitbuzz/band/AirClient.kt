@@ -2,6 +2,7 @@ package de.miga.fitbuzz.band
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
@@ -9,7 +10,10 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
@@ -86,6 +90,16 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
     private var linkMtu = 0
     /** Subscribes to the tracker channel after the packet size request, once. */
     private var afterMtu: Runnable? = null
+    /** Packets that the band sent since the ring started, for any app. */
+    private var rxPackets = 0
+    private var silenceCheck: Runnable? = null
+    /** The ring ends because the link is dead, so there is nothing to hand back to Google Health. */
+    private var linkDead = false
+    private val release = LinkRelease()
+    private var releaseReceiver: BroadcastReceiver? = null
+    private val releaseWatchEnd = Runnable { stopReleaseWatch() }
+    /** Connects when the release of a dead link ends. */
+    private var connectWait: Runnable? = null
     @Volatile private var stopRequested = false
     @Volatile private var pulsesPlayed = 0
 
@@ -139,11 +153,32 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
         pulsesPlayed = 0
         sessionStarted = false
         handshakeAttempts = 0
+        rxPackets = 0
+        linkDead = false
         startedAt = SystemClock.elapsedRealtime()
         val deadline = Runnable { finishError("TIMEOUT", "Fitbit Air operation timed out.") }
         timeout = deadline
         // A ring holds the session for as long as it pulses, by design.
         handler.postDelayed(deadline, maxMillis + OPERATION_TIMEOUT_MS)
+        if (release.remaining(startedAt) > 0) note("waiting until Android closes the old link")
+        val wait = object : Runnable {
+            override fun run() {
+                if (connectWait !== this) return
+                handler.removeCallbacks(this)
+                val left = release.remaining(SystemClock.elapsedRealtime())
+                if (left > 0) {
+                    handler.postDelayed(this, left)
+                    return
+                }
+                connectWait = null
+                connect(device)
+            }
+        }
+        connectWait = wait
+        wait.run()
+    }
+
+    private fun connect(device: BluetoothDevice) {
         note("connecting")
         val connection = try {
             device.connectGatt(appContext, false, callbackFor(device), BluetoothDevice.TRANSPORT_LE)
@@ -250,6 +285,7 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
     }
 
     private fun received(value: ByteArray) {
+        rxPackets++
         channelActivity?.record(SystemClock.elapsedRealtime(), value.size)
         rxSource?.receiveData(value)?.subscribe({}, { finishError("RX", it.message ?: "Receive failed.") })
     }
@@ -358,6 +394,11 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
             handshakeDeadline = deadline
             handler.postDelayed(deadline, HANDSHAKE_RETRY_MS)
             note("handshake $handshakeAttempts")
+            silenceCheck?.let(handler::removeCallbacks)
+            silenceCheck = Runnable {
+                silenceCheck = null
+                if (endpoint === coap && !sessionStarted && rxPackets == 0) giveUpOnDeadLink(device)
+            }.also { handler.postDelayed(it, SILENCE_MS) }
             newStack.start()
             applyMtu(newStack)
         } catch (error: UnsatisfiedLinkError) {
@@ -366,6 +407,63 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
         } catch (error: Throwable) {
             finishError("GOLDENGATE", error.message ?: error.toString())
         }
+    }
+
+    /**
+     * The band sent nothing at all, although Android shows it as connected. More handshakes on this link do
+     * not help. Let go of the link, so that Android closes it. The next ring waits for that, see [LinkRelease].
+     */
+    private fun giveUpOnDeadLink(device: BluetoothDevice) {
+        note("the band sends nothing; closing the link")
+        linkDead = true
+        release.begin(SystemClock.elapsedRealtime())
+        // Before the disconnect, so that the report of Android is not missed.
+        watchRelease(device.address)
+        finishError(AirCommandFailure.NO_REPLY, "The Air sent nothing. The Bluetooth link is closed for a new start.")
+    }
+
+    /** Ends the release early when Android reports that the link to [address] is closed. */
+    private fun watchRelease(address: String) {
+        stopReleaseWatch()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (releaseReceiver !== this) return
+                val closed = when (intent.action) {
+                    BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                        val device = if (Build.VERSION.SDK_INT >= 33) {
+                            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                        } else {
+                            @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                        }
+                        device?.address == address
+                    }
+                    else -> intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_OFF
+                }
+                if (!closed) return
+                stopReleaseWatch()
+                Log.d(TAG, "Android closed the old link")
+                release.disconnected(SystemClock.elapsedRealtime())
+                connectWait?.run()
+            }
+        }
+        val filter = IntentFilter(BluetoothDevice.ACTION_ACL_DISCONNECTED).apply { addAction(BluetoothAdapter.ACTION_STATE_CHANGED) }
+        try {
+            // Exported, because the Bluetooth service of Android sends this and is not the system process.
+            if (Build.VERSION.SDK_INT >= 33) appContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            else appContext.registerReceiver(receiver, filter)
+        } catch (error: RuntimeException) {
+            // The release then ends at its time limit.
+            Log.w(TAG, "Could not watch the link: ${error.message}")
+            return
+        }
+        releaseReceiver = receiver
+        handler.postDelayed(releaseWatchEnd, LinkRelease.MAX_MS)
+    }
+
+    private fun stopReleaseWatch() {
+        handler.removeCallbacks(releaseWatchEnd)
+        releaseReceiver?.let { runCatching { appContext.unregisterReceiver(it) } }
+        releaseReceiver = null
     }
 
     private fun expediteHandshakeRetry(activeGatt: BluetoothGatt, device: BluetoothDevice, coap: CoapEndpoint) {
@@ -613,7 +711,7 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
             pending = null
             reply(result)
         }
-        if (code.startsWith("GATT_")) {
+        if (code.startsWith("GATT_") || linkDead) {
             closeTransport()
             report()
         } else {
@@ -710,6 +808,10 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
         timeout = null
         handshakeDeadline?.let(handler::removeCallbacks)
         handshakeDeadline = null
+        silenceCheck?.let(handler::removeCallbacks)
+        silenceCheck = null
+        connectWait?.let(handler::removeCallbacks)
+        connectWait = null
         holdTick?.let(handler::removeCallbacks)
         holdTick = null
         afterMtu?.let(handler::removeCallbacks)
@@ -749,6 +851,8 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
         const val MAX_RING_DROPS_IN_A_ROW = 3
         const val HANDOFF_TIMEOUT_MS = 10_000L
         const val HANDSHAKE_RETRY_MS = 6_000L
+        /** A band that works sends its first packet in about one second. */
+        const val SILENCE_MS = 3_000L
         const val HOLD_TICK_MS = 100L
         const val LOST_RACE_RETRY_MS = 1_000L
         const val REPLY_TIMEOUT_MS = 3_000L
