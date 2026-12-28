@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -135,8 +136,13 @@ class AppNotifications : NotificationListenerService() {
 
         /** The user allowed notification access for FitBuzz in the settings of Android. */
         fun allowed(context: Context): Boolean {
-            val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
             val me = ComponentName(context, AppNotifications::class.java)
+            if (Build.VERSION.SDK_INT >= 27) {
+                // The list in the settings below can be out of date, so ask Android directly.
+                runCatching { context.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(me) }
+                    .onSuccess { return it }
+            }
+            val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
             return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
         }
     }

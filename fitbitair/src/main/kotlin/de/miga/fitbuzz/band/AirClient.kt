@@ -346,12 +346,21 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
             val coap = CoapEndpoint()
             endpoint = coap
             coap.attach(newStack)
+            val schedule = HandshakeDeadline(SystemClock.uptimeMillis())
+            val deadline = Runnable {
+                if (endpoint === coap && !sessionStarted) retryHandshake(activeGatt, device)
+            }
             disposables.add(newStack.dtlsEventObservable.subscribe({ state ->
                 Log.d(TAG, "session DTLS ${state.state} error=${state.lastError}")
                 if (state.state == TLS_STATE_ERROR && state.lastError == LOST_HANDSHAKE_RACE) {
                     // Google Health answered the Air's handshake too; both stall.
                     // Retry soon instead of waiting for the full stall deadline.
-                    sessionCallbacks.dispatch(coap) { expediteHandshakeRetry(activeGatt, device, coap) }
+                    sessionCallbacks.dispatch(coap) {
+                        if (!sessionStarted && handshakeDeadline === deadline && schedule.lostRace(SystemClock.uptimeMillis())) {
+                            handler.removeCallbacks(deadline)
+                            handler.postAtTime(deadline, schedule.dueAt)
+                        }
+                    }
                 }
                 // After Google Health used the Air, the Air first offers the key of Google Health (error -10601)
                 // and then resets the link. Do not start a new attempt at that error: its session can open
@@ -369,7 +378,7 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
             disposables.add(newStack.stackEventObservable.subscribe({ event ->
                 // A reset of the link by the Air ends the open session. Before the first pulse, do not wait
                 // for the time limit of the unanswered read. A handshake that starts at the reset loses the
-                // race against Google Health, so the new session starts after LOST_RACE_RETRY_MS.
+                // race against Google Health, so the new session starts after [HandshakeDeadline.LOST_RACE_RETRY_MS].
                 if (event is StackEvent.GattlinkSessionResent) sessionCallbacks.dispatch(coap) {
                     if (sessionStarted && pulsesPlayed == 0 && !stopRequested && handshakeDeadline == null &&
                         handshakeAttempts < MAX_HANDSHAKE_ATTEMPTS
@@ -383,16 +392,13 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
                             }
                         }
                         handshakeDeadline = restart
-                        handler.postDelayed(restart, LOST_RACE_RETRY_MS)
+                        handler.postDelayed(restart, HandshakeDeadline.LOST_RACE_RETRY_MS)
                     }
                 }
             }, { }))
             handshakeAttempts++
-            val deadline = Runnable {
-                if (endpoint === coap && !sessionStarted) retryHandshake(activeGatt, device)
-            }
             handshakeDeadline = deadline
-            handler.postDelayed(deadline, HANDSHAKE_RETRY_MS)
+            handler.postAtTime(deadline, schedule.dueAt)
             note("handshake $handshakeAttempts")
             silenceCheck?.let(handler::removeCallbacks)
             silenceCheck = Runnable {
@@ -464,16 +470,6 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
         handler.removeCallbacks(releaseWatchEnd)
         releaseReceiver?.let { runCatching { appContext.unregisterReceiver(it) } }
         releaseReceiver = null
-    }
-
-    private fun expediteHandshakeRetry(activeGatt: BluetoothGatt, device: BluetoothDevice, coap: CoapEndpoint) {
-        if (sessionStarted || endpoint !== coap) return
-        handshakeDeadline?.let(handler::removeCallbacks)
-        val retry = Runnable {
-            if (endpoint === coap && !sessionStarted) retryHandshake(activeGatt, device)
-        }
-        handshakeDeadline = retry
-        handler.postDelayed(retry, LOST_RACE_RETRY_MS)
     }
 
     /**
@@ -850,11 +846,9 @@ class AirClient(context: Context, private val log: (String) -> Unit = {}) {
         /** Dropped pulses in a row after which the session counts as gone. */
         const val MAX_RING_DROPS_IN_A_ROW = 3
         const val HANDOFF_TIMEOUT_MS = 10_000L
-        const val HANDSHAKE_RETRY_MS = 6_000L
         /** A band that works sends its first packet in about one second. */
         const val SILENCE_MS = 3_000L
         const val HOLD_TICK_MS = 100L
-        const val LOST_RACE_RETRY_MS = 1_000L
         const val REPLY_TIMEOUT_MS = 3_000L
         /** The time limit of the first read in a session, while a handshake attempt is left. */
         const val FIRST_REPLY_TIMEOUT_MS = 1_500L

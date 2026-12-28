@@ -18,6 +18,8 @@ These files are adapted from the library:
 - `app/src/main/kotlin/de/miga/fitbuzz/PhoneCalls.kt` is adapted from `RelayPhoneCalls.kt` of the example app.
 - `app/src/main/kotlin/de/miga/fitbuzz/CallAudio.kt` is adapted from `RelayCallAudio.kt` of the example app.
 - `fitbitair/src/main/kotlin/de/miga/fitbuzz/band/LinkRelease.kt` and the link recovery in `AirClient.kt` are adapted from `AirLinkRelease.kt`, `AirLinkReset.kt` and `FitbitAirClient.kt`.
+- `fitbitair/src/main/kotlin/de/miga/fitbuzz/band/HandshakeDeadline.kt` and its test are adapted from `AirHandshakeDeadline.kt` and `AirHandshakeDeadlineTest.kt` of commit `5eb92a0d0bf9e13813f3b1940c50a7687d411a07`.
+- The check for notification access in `app/src/main/kotlin/de/miga/fitbuzz/AppNotifications.kt` is adapted from `CalendarRelayService.kt` of the example app.
 - `fitbitair/src/test/kotlin/com/fitbit/goldengate/bindings/coap/CoapResponseListenerErrorTest.kt` is a copy that uses JUnit 4.
 
 ## Golden Gate
